@@ -2,6 +2,9 @@
 
 DocChat AI is a full-stack RAG (Retrieval-Augmented Generation) web application where users can sign up, upload PDF documents (notes, syllabi, or policy manuals), and ask questions answered strictly from their uploaded PDFs. Every new user receives **5 free credits**, and users can buy additional credit packs using **Razorpay (TEST mode only)**.
 
+- **Live App (Render):** https://docchat-ai-z8s9.onrender.com
+- **API Docs (Swagger):** https://docchat-ai-z8s9.onrender.com/docs
+
 > **Important Note on Payments:** All payment flows in this project run strictly in **Razorpay TEST Mode**. No real money is charged.
 
 ---
