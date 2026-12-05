@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocChat AI — Dashboard</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <a class="brand" href="/dashboard.html">DocChat AI</a>
+    <div class="nav-links">
+      <a href="/dashboard.html" class="active">Dashboard</a>
+      <a href="/chat.html">Chat</a>
+      <a href="/buy-credits.html">Buy Credits</a>
+      <a href="/payments.html">Payment History</a>
+      <a id="nav-credits" class="credits-pill" href="/buy-credits.html">... credits</a>
+      <span id="nav-user-name" style="font-size: 0.9rem; color: var(--muted);"></span>
+      <button class="btn btn-secondary btn-sm" type="button" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div id="dash-alert" class="alert hidden"></div>
+
+    <!-- Upload PDF Card -->
+    <section class="card">
+      <h2>Upload a PDF Document</h2>
+      <p class="subtitle">Max 10 MB, PDF only. Your PDF is split into chunks and indexed for AI Q&amp;A.</p>
+
+      <form id="upload-form" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+        <input id="pdf-file" type="file" accept=".pdf,application/pdf" required style="flex: 1; min-width: 220px;" />
+        <button id="upload-btn" class="btn btn-primary" type="submit">Upload &amp; Index PDF</button>
+      </form>
+    </section>
+
+    <!-- Documents List Card -->
+    <section class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+        <h2>My Documents</h2>
+        <a class="btn btn-secondary btn-sm" href="/chat.html">Go to Chat</a>
+      </div>
+      <div id="documents-list">
+        <p class="subtitle">Loading your documents...</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    async function loadDocuments() {
+      const container = document.getElementById("documents-list");
+      try {
+        const data = await apiFetch("/documents");
+        container.innerHTML = "";
+
+        if (!data.documents || data.documents.length === 0) {
+          const empty = document.createElement("p");
+          empty.className = "subtitle";
+          empty.textContent = "No PDFs uploaded yet. Upload your first document above!";
+          container.appendChild(empty);
+          return;
+        }
+
+        data.documents.forEach((doc) => {
+          const row = document.createElement("div");
+          row.className = "doc-item";
+
+          const info = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = doc.filename;
+          const meta = document.createElement("div");
+          meta.className = "doc-meta";
+          meta.textContent = `${doc.chunk_count} chunks • Uploaded ${formatDate(doc.created_at)}`;
+          info.appendChild(title);
+          info.appendChild(meta);
+
+          const actions = document.createElement("div");
+          actions.className = "doc-actions";
+
+          const chatLink = document.createElement("a");
+          chatLink.className = "btn btn-primary btn-sm";
+          chatLink.href = `/chat.html?doc_id=${doc.id}`;
+          chatLink.textContent = "Chat";
+
+          const deleteBtn = document.createElement("button");
+          deleteBtn.className = "btn btn-danger btn-sm";
+          deleteBtn.type = "button";
+          deleteBtn.textContent = "Delete";
+          deleteBtn.addEventListener("click", () => handleDelete(doc.id, doc.filename));
+
+          actions.appendChild(chatLink);
+          actions.appendChild(deleteBtn);
+
+          row.appendChild(info);
+          row.appendChild(actions);
+          container.appendChild(row);
+        });
+      } catch (err) {
+        showAlert("dash-alert", err.message, "error");
+      }
+    }
+
+    async function handleDelete(docId, filename) {
+      if (!confirm(`Delete "${filename}" and all its vector embeddings?`)) return;
+      hideAlert("dash-alert");
+
+      try {
+        await apiFetch(`/documents/${docId}`, { method: "DELETE" });
+        showAlert("dash-alert", `Deleted "${filename}".`, "success");
+        await loadDocuments();
+      } catch (err) {
+        showAlert("dash-alert", err.message, "error");
+      }
+    }
+
+    document.getElementById("upload-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert("dash-alert");
+
+      const fileInput = document.getElementById("pdf-file");
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      if (!file.name.toLowerCase().endsWith(".pdf")) {
+        showAlert("dash-alert", "Please select a .pdf file.", "error");
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        showAlert("dash-alert", "File exceeds the 10 MB limit.", "error");
+        return;
+      }
+
+      const btn = document.getElementById("upload-btn");
+      btn.disabled = true;
+      btn.textContent = "Processing PDF...";
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      try {
+        const doc = await apiFetch("/documents/upload", {
+          method: "POST",
+          body: formData,
+        });
+        showAlert(
+          "dash-alert",
+          `Uploaded "${doc.filename}" (${doc.chunk_count} chunks indexed).`,
+          "success"
+        );
+        fileInput.value = "";
+        await loadDocuments();
+      } catch (err) {
+        showAlert("dash-alert", err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Upload & Index PDF";
+      }
+    });
+
+    (async () => {
+      const user = await requireAuthAndLoadUser();
+      if (user) await loadDocuments();
+    })();
+  </script>
+</body>
+</html>

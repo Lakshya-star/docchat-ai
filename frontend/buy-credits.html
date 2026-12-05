@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocChat AI — Buy Credits</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+  <nav class="navbar">
+    <a class="brand" href="/dashboard.html">DocChat AI</a>
+    <div class="nav-links">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/chat.html">Chat</a>
+      <a href="/buy-credits.html" class="active">Buy Credits</a>
+      <a href="/payments.html">Payment History</a>
+      <a id="nav-credits" class="credits-pill" href="/buy-credits.html">... credits</a>
+      <span id="nav-user-name" style="font-size: 0.9rem; color: var(--muted);"></span>
+      <button class="btn btn-secondary btn-sm" type="button" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="alert alert-warning">
+      <strong>Razorpay TEST Mode:</strong> Payments run in test mode only. No real money is charged.
+    </div>
+
+    <div id="buy-alert" class="alert hidden"></div>
+
+    <section class="card">
+      <h2>Choose a Credit Pack</h2>
+      <p class="subtitle">Each question you ask costs 1 credit. Purchased credits never expire.</p>
+      <div id="packs-grid" class="packs-grid">
+        <p class="subtitle">Loading credit packs...</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    let currentUser = null;
+
+    async function loadPacks() {
+      const grid = document.getElementById("packs-grid");
+      try {
+        const data = await apiFetch("/payments/packs");
+        grid.innerHTML = "";
+
+        data.packs.forEach((pack) => {
+          const card = document.createElement("div");
+          card.className = "pack-card";
+
+          const header = document.createElement("div");
+          const title = document.createElement("h3");
+          title.textContent = pack.name;
+          const price = document.createElement("div");
+          price.className = "pack-price";
+          price.textContent = `₹${pack.amount_inr}`;
+          const desc = document.createElement("p");
+          desc.className = "subtitle";
+          desc.style.marginBottom = "0";
+          desc.textContent = `${pack.credits} AI Questions`;
+
+          header.appendChild(title);
+          header.appendChild(price);
+          header.appendChild(desc);
+
+          const btn = document.createElement("button");
+          btn.className = "btn btn-primary";
+          btn.type = "button";
+          btn.textContent = `Buy ${pack.credits} Credits`;
+          btn.addEventListener("click", () => startCheckout(pack.id, btn));
+
+          card.appendChild(header);
+          card.appendChild(btn);
+          grid.appendChild(card);
+        });
+      } catch (err) {
+        showAlert("buy-alert", err.message, "error");
+      }
+    }
+
+    async function startCheckout(packId, buttonEl) {
+      hideAlert("buy-alert");
+      const originalText = buttonEl.textContent;
+      buttonEl.disabled = true;
+      buttonEl.textContent = "Creating order...";
+
+      try {
+        const order = await apiFetch("/payments/create-order", {
+          method: "POST",
+          body: JSON.stringify({ pack_id: packId }),
+        });
+
+        if (typeof Razorpay === "undefined") {
+          throw new Error("Razorpay Checkout script failed to load. Check your internet connection.");
+        }
+
+        const options = {
+          key: order.key_id,
+          amount: order.amount,
+          currency: order.currency,
+          name: "DocChat AI",
+          description: `${order.pack_name} (${order.credits} Credits)`,
+          order_id: order.order_id,
+          prefill: {
+            name: currentUser ? currentUser.name : "",
+            email: currentUser ? currentUser.email : "",
+          },
+          theme: {
+            color: "#4f46e5",
+          },
+          handler: async function (response) {
+            try {
+              const verifyResult = await apiFetch("/payments/verify", {
+                method: "POST",
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                }),
+              });
+              document.getElementById("nav-credits").textContent = `${verifyResult.credits_remaining} credits`;
+              showAlert("buy-alert", verifyResult.message, "success");
+            } catch (verifyErr) {
+              showAlert("buy-alert", verifyErr.message, "error");
+            }
+          },
+        };
+
+        const rzp = new Razorpay(options);
+        rzp.on("payment.failed", function (resp) {
+          showAlert(
+            "buy-alert",
+            `Payment failed: ${resp.error && resp.error.description ? resp.error.description : "Unknown error"}`,
+            "error"
+          );
+        });
+        rzp.open();
+      } catch (err) {
+        showAlert("buy-alert", err.message, "error");
+      } finally {
+        buttonEl.disabled = false;
+        buttonEl.textContent = originalText;
+      }
+    }
+
+    (async () => {
+      currentUser = await requireAuthAndLoadUser();
+      if (currentUser) await loadPacks();
+    })();
+  </script>
+</body>
+</html>

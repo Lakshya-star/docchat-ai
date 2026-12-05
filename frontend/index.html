@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocChat AI — Login &amp; Register</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="auth-wrapper">
+    <div class="card">
+      <h1>DocChat AI</h1>
+      <p class="subtitle">Upload PDFs and ask AI questions. New accounts get <strong>5 free credits</strong>.</p>
+
+      <div class="tabs">
+        <button id="tab-login" class="tab-btn active" type="button">Login</button>
+        <button id="tab-register" class="tab-btn" type="button">Create Account</button>
+      </div>
+
+      <div id="auth-alert" class="alert hidden"></div>
+
+      <!-- Login Form -->
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Email</label>
+          <input id="login-email" type="email" required placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" required placeholder="Your password" />
+        </div>
+        <button id="login-btn" class="btn btn-primary" style="width: 100%;" type="submit">
+          Login
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="register-form" class="hidden">
+        <div class="form-group">
+          <label for="reg-name">Full Name</label>
+          <input id="reg-name" type="text" required minlength="2" placeholder="Lakshya Mittal" />
+        </div>
+        <div class="form-group">
+          <label for="reg-email">Email</label>
+          <input id="reg-email" type="email" required placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label for="reg-password">Password (min 6 characters)</label>
+          <input id="reg-password" type="password" required minlength="6" placeholder="Create a password" />
+        </div>
+        <button id="register-btn" class="btn btn-primary" style="width: 100%;" type="submit">
+          Create Account (5 Free Credits)
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    // Redirect straight to dashboard if already logged in
+    if (getToken()) {
+      window.location.href = "/dashboard.html";
+    }
+
+    const tabLogin = document.getElementById("tab-login");
+    const tabRegister = document.getElementById("tab-register");
+    const loginForm = document.getElementById("login-form");
+    const registerForm = document.getElementById("register-form");
+
+    tabLogin.addEventListener("click", () => {
+      tabLogin.classList.add("active");
+      tabRegister.classList.remove("active");
+      loginForm.classList.remove("hidden");
+      registerForm.classList.add("hidden");
+      hideAlert("auth-alert");
+    });
+
+    tabRegister.addEventListener("click", () => {
+      tabRegister.classList.add("active");
+      tabLogin.classList.remove("active");
+      registerForm.classList.remove("hidden");
+      loginForm.classList.add("hidden");
+      hideAlert("auth-alert");
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert("auth-alert");
+      const btn = document.getElementById("login-btn");
+      btn.disabled = true;
+      btn.textContent = "Logging in...";
+
+      try {
+        const data = await apiFetch("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: document.getElementById("login-email").value,
+            password: document.getElementById("login-password").value,
+          }),
+        });
+        setToken(data.access_token);
+        window.location.href = "/dashboard.html";
+      } catch (err) {
+        showAlert("auth-alert", err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Login";
+      }
+    });
+
+    registerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert("auth-alert");
+      const btn = document.getElementById("register-btn");
+      btn.disabled = true;
+      btn.textContent = "Creating account...";
+
+      const email = document.getElementById("reg-email").value;
+      const password = document.getElementById("reg-password").value;
+
+      try {
+        await apiFetch("/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("reg-name").value,
+            email,
+            password,
+          }),
+        });
+
+        // Automatically log the new user in right after signup
+        const loginData = await apiFetch("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        });
+        setToken(loginData.access_token);
+        window.location.href = "/dashboard.html";
+      } catch (err) {
+        showAlert("auth-alert", err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Create Account (5 Free Credits)";
+      }
+    });
+  </script>
+</body>
+</html>

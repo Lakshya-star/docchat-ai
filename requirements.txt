@@ -1,0 +1,31 @@
+# Web framework & server
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+# Database (SQLAlchemy + PostgreSQL driver for Render)
+sqlalchemy==2.0.36
+psycopg2-binary==2.9.10
+
+# Config & validation
+pydantic[email]==2.10.4
+pydantic-settings==2.7.0
+python-dotenv==1.0.1
+
+# Auth (JWT & password hashing)
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+
+# RAG (PDF parsing, vector store, Gemini LLM)
+pypdf==5.1.0
+chromadb==0.5.23
+google-genai==1.2.0
+
+# Payments (Razorpay TEST mode; setuptools provides pkg_resources used by razorpay)
+setuptools==75.8.0
+razorpay==1.4.2
+
+# Testing
+pytest==8.3.4
+httpx==0.28.1

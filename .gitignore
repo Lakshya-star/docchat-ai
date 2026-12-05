@@ -1,0 +1,28 @@
+# Environment variables (NEVER commit real secrets)
+.env
+
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Local vector store and uploaded PDFs
+chroma_db/
+uploads/
+
+# Testing & IDE files
+.pytest_cache/
+.coverage
+.DS_Store
+.vscode/
+.idea/

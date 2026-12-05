@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocChat AI — Chat with PDF</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <a class="brand" href="/dashboard.html">DocChat AI</a>
+    <div class="nav-links">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/chat.html" class="active">Chat</a>
+      <a href="/buy-credits.html">Buy Credits</a>
+      <a href="/payments.html">Payment History</a>
+      <a id="nav-credits" class="credits-pill" href="/buy-credits.html">... credits</a>
+      <span id="nav-user-name" style="font-size: 0.9rem; color: var(--muted);"></span>
+      <button class="btn btn-secondary btn-sm" type="button" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div id="chat-alert" class="alert hidden"></div>
+
+    <!-- Out-of-credits callout (shown when credits == 0 or API returns 402) -->
+    <div id="no-credits-banner" class="alert alert-warning hidden" style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+      <span><strong>You have 0 credits left.</strong> Buy a credit pack to keep asking questions.</span>
+      <a class="btn btn-primary btn-sm" href="/buy-credits.html">Buy Credits</a>
+    </div>
+
+    <section class="card">
+      <div class="form-group">
+        <label for="doc-select">Select Document</label>
+        <select id="doc-select">
+          <option value="">Loading documents...</option>
+        </select>
+      </div>
+
+      <div id="chat-messages" class="chat-messages">
+        <p class="subtitle">Select a PDF document to view past messages and ask questions.</p>
+      </div>
+
+      <form id="ask-form" style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+        <input
+          id="question-input"
+          type="text"
+          required
+          minlength="2"
+          placeholder="Ask a question about this document (costs 1 credit)..."
+          style="flex: 1; min-width: 240px;"
+        />
+        <button id="ask-btn" class="btn btn-primary" type="submit">Ask (1 Credit)</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    let currentUser = null;
+
+    function updateCreditsUI(credits) {
+      const badge = document.getElementById("nav-credits");
+      if (badge) badge.textContent = `${credits} credits`;
+      const banner = document.getElementById("no-credits-banner");
+      if (credits <= 0) {
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+    }
+
+    function appendMessageBubble(question, answer, sources = []) {
+      const container = document.getElementById("chat-messages");
+      const bubble = document.createElement("div");
+      bubble.className = "chat-bubble";
+
+      const qEl = document.createElement("div");
+      qEl.className = "chat-question";
+      qEl.textContent = `Q: ${question}`;
+
+      const aEl = document.createElement("div");
+      aEl.className = "chat-answer";
+      aEl.textContent = answer;
+
+      bubble.appendChild(qEl);
+      bubble.appendChild(aEl);
+
+      if (sources && sources.length > 0) {
+        const details = document.createElement("details");
+        details.className = "sources";
+        const summary = document.createElement("summary");
+        summary.textContent = `View ${sources.length} source chunk(s) used`;
+        details.appendChild(summary);
+
+        sources.forEach((src) => {
+          const chunkBox = document.createElement("div");
+          chunkBox.className = "source-chunk";
+          const label = document.createElement("strong");
+          label.textContent = `Chunk #${src.chunk_index + 1}: `;
+          const textNode = document.createTextNode(src.text);
+          chunkBox.appendChild(label);
+          chunkBox.appendChild(textNode);
+          details.appendChild(chunkBox);
+        });
+
+        bubble.appendChild(details);
+      }
+
+      container.appendChild(bubble);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    async function loadHistory(documentId) {
+      const container = document.getElementById("chat-messages");
+      container.innerHTML = "";
+      if (!documentId) {
+        const p = document.createElement("p");
+        p.className = "subtitle";
+        p.textContent = "Select a document above to start chatting.";
+        container.appendChild(p);
+        return;
+      }
+
+      try {
+        const data = await apiFetch(`/chat/history/${documentId}`);
+        if (!data.messages || data.messages.length === 0) {
+          const p = document.createElement("p");
+          p.className = "subtitle";
+          p.textContent = "No questions asked on this document yet. Ask your first question below!";
+          container.appendChild(p);
+          return;
+        }
+        data.messages.forEach((msg) => appendMessageBubble(msg.question, msg.answer));
+      } catch (err) {
+        showAlert("chat-alert", err.message, "error");
+      }
+    }
+
+    async function loadDocuments() {
+      const select = document.getElementById("doc-select");
+      const params = new URLSearchParams(window.location.search);
+      const requestedDocId = params.get("doc_id");
+
+      const data = await apiFetch("/documents");
+      select.innerHTML = "";
+
+      if (!data.documents || data.documents.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No documents found — upload a PDF on Dashboard first";
+        select.appendChild(opt);
+        document.getElementById("ask-btn").disabled = true;
+        await loadHistory(null);
+        return;
+      }
+
+      data.documents.forEach((doc) => {
+        const opt = document.createElement("option");
+        opt.value = doc.id;
+        opt.textContent = `${doc.filename} (${doc.chunk_count} chunks)`;
+        select.appendChild(opt);
+      });
+
+      if (requestedDocId && data.documents.some((d) => String(d.id) === requestedDocId)) {
+        select.value = requestedDocId;
+      }
+
+      await loadHistory(select.value);
+    }
+
+    document.getElementById("doc-select").addEventListener("change", (e) => {
+      loadHistory(e.target.value);
+    });
+
+    document.getElementById("ask-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert("chat-alert");
+
+      const docId = Number(document.getElementById("doc-select").value);
+      const input = document.getElementById("question-input");
+      const question = input.value.trim();
+
+      if (!docId || !question) return;
+
+      const btn = document.getElementById("ask-btn");
+      btn.disabled = true;
+      btn.textContent = "Thinking...";
+
+      try {
+        const data = await apiFetch("/chat/ask", {
+          method: "POST",
+          body: JSON.stringify({ document_id: docId, question }),
+        });
+
+        // Clear empty-state hint if this is the first message
+        const container = document.getElementById("chat-messages");
+        if (container.querySelector("p.subtitle")) {
+          container.innerHTML = "";
+        }
+
+        appendMessageBubble(data.question, data.answer, data.sources);
+        updateCreditsUI(data.credits_remaining);
+        input.value = "";
+      } catch (err) {
+        if (err.status === 402) {
+          updateCreditsUI(0);
+          showAlert("chat-alert", err.message, "warning");
+        } else {
+          showAlert("chat-alert", err.message, "error");
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Ask (1 Credit)";
+      }
+    });
+
+    (async () => {
+      currentUser = await requireAuthAndLoadUser();
+      if (currentUser) {
+        updateCreditsUI(currentUser.credits);
+        await loadDocuments();
+      }
+    })();
+  </script>
+</body>
+</html>
